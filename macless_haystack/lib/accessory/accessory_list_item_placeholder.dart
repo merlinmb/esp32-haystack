@@ -13,12 +13,15 @@ class AccessoryListItemPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Uses a similar layout to the actual accessory list item
-    return const ListTile(
-      title: TextPlaceholder(),
-      subtitle: TextPlaceholder(),
-      dense: true,
-      leading: AvatarPlaceholder(),
-      trailing: TextPlaceholder(width: 60),
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: ListTile(
+        title: TextPlaceholder(),
+        subtitle: TextPlaceholder(),
+        dense: true,
+        leading: AvatarPlaceholder(),
+        trailing: TextPlaceholder(width: 60),
+      ),
     );
   }
 }

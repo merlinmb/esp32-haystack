@@ -65,6 +65,10 @@ def getEndpointPass():
     return config.get('Settings', 'endpoint_pass', fallback=None)
 
 
+def getExternalApiKey():
+    return config.get('Settings', 'external_api_key', fallback=None)
+
+
 def getLogLevel():
     logLevel = config.get('Settings', 'loglevel', fallback='INFO')
     return logging.getLevelName(logLevel)

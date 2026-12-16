@@ -1,0 +1,23 @@
+FROM python:3.14-slim
+
+ENV TERM=xterm \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY endpoint ./endpoint
+
+RUN pip install --upgrade pip \
+    && pip install --no-cache-dir -r endpoint/requirements.txt
+
+EXPOSE 6176
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD cd /app/endpoint && python -c "import mh_config, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + str(mh_config.getPort()) + '/health', timeout=5)"
+
+CMD ["python", "-u", "endpoint/mh_endpoint.py"]

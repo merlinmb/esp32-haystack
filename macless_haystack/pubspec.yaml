@@ -84,7 +84,7 @@ dev_dependencies:
 
 # Configuration for flutter_launcher_icons
 flutter_icons:
-  android: true
+  android: false
   ios: false
   image_path: "assets/OpenHaystackIcon.png"
   web:

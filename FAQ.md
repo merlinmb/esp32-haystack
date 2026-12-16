@@ -73,9 +73,19 @@ The extracted library is located at:
 /tmp/coreadi/System/Library/PrivateFrameworks/CoreADI.framework/Versions/A/CoreADI
 ```
 
-Verify that it is a `Mach-O 64-bit x86_64` shared library. Copy it into the
-`mh_data` volume as `CoreADI.x86_64` before the first start. The os-findmy-e
-and FindMy runtimes are already included in the Docker image.
+The extracted file is a universal Mach-O containing both `i386` and `x86_64`
+slices; the emulator requires the thin `x86_64` slice. Extract it from the
+repository root:
+
+```bash
+python3 deploy/extract_macho_x86_64.py \
+  /tmp/coreadi/System/Library/PrivateFrameworks/CoreADI.framework/Versions/A/CoreADI \
+  /tmp/CoreADI.x86_64
+```
+
+Copy the resulting thin file into the `mh_data` volume as `CoreADI.x86_64`
+before the first start. The os-findmy-e and FindMy runtimes are already
+included in the Docker image.
 
 #### How do I use a legacy `auth.json`?
 

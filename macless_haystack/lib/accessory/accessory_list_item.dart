@@ -1,4 +1,3 @@
-
 import 'package:universal_io/io.dart';
 
 import 'package:flutter/material.dart';
@@ -30,18 +29,18 @@ class AccessoryListItem extends StatefulWidget {
 }
 
 class AccessoryListItemState extends State<AccessoryListItem> {
-  Color _tileColor = Colors.transparent;
+  bool _highlighted = false;
 
   @override
   Widget build(BuildContext context) {
-    var hasChanged = widget.accessory.hasChangedFlag;
-    if (hasChanged) {
-      _tileColor = widget.accessory.color.withAlpha(50);
+    final colors = Theme.of(context).colorScheme;
+    if (widget.accessory.hasChangedFlag) {
+      _highlighted = true;
       Future.delayed(const Duration(seconds: 1), () {
         if (mounted) {
           widget.accessory.hasChangedFlag = false;
           setState(() {
-            _tileColor = Colors.transparent;
+            _highlighted = false;
           });
         }
       });
@@ -51,7 +50,7 @@ class AccessoryListItemState extends State<AccessoryListItem> {
       builder: (BuildContext context, AsyncSnapshot<Placemark?> snapshot) {
         String locationString = widget.accessory.lastLocation != null
             ? '${widget.accessory.lastLocation!.latitude.toStringAsFixed(4)}, ${widget.accessory.lastLocation!.longitude.toStringAsFixed(4)}'
-            : 'Unknown';
+            : 'No location yet';
 
         if (snapshot.hasData && snapshot.data != null) {
           Placemark place = snapshot.data!;
@@ -62,46 +61,95 @@ class AccessoryListItemState extends State<AccessoryListItem> {
           }
         }
         // Format published date in a human readable way
-        String? dateString = widget.accessory.datePublished != null &&
+        String dateString = widget.accessory.datePublished != null &&
                 widget.accessory.datePublished != DateTime(1970)
-            ? '\n${DateFormat.yMMMd(Platform.localeName).format(widget.accessory.datePublished!)} ${DateFormat.jm(Platform.localeName).format(widget.accessory.datePublished!)}'
+            ? '${DateFormat.yMMMd(Platform.localeName).format(widget.accessory.datePublished!)} · ${DateFormat.jm(Platform.localeName).format(widget.accessory.datePublished!)}'
             : '';
 
-        return AnimatedContainer(
-            duration: const Duration(milliseconds: 300), // Sanfter Übergang
-            color: _tileColor,
-            child: ListTile(
-              onTap: widget.onTap,
-              title: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.accessory.name +
-                        (widget.accessory.isActive ? '' : ' (inactive)'),
-                    style: TextStyle(
-                      color: widget.accessory.isActive
-                          ? Theme.of(context).colorScheme.onSurface
-                          : Theme.of(context).disabledColor,
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            decoration: BoxDecoration(
+              color: _highlighted
+                  ? widget.accessory.color.withValues(alpha: 0.22)
+                  : colors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                onTap: widget.onTap,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                title: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.accessory.name +
+                            (widget.accessory.isActive ? '' : ' (inactive)'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                          color: widget.accessory.isActive
+                              ? colors.onSurface
+                              : Theme.of(context).disabledColor,
+                        ),
+                      ),
                     ),
+                    const SizedBox(width: 6),
+                    _buildIcon(),
+                  ],
+                ),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        locationString,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                      if (dateString.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            dateString,
+                            style: TextStyle(
+                              color: colors.outline,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 5),
-                  _buildIcon(),
-                ],
-              ),
-              subtitle: SingleChildScrollView(
-                scrollDirection: Axis.vertical,
-                child: Text(locationString + dateString),
-              ),
-              trailing: widget.distance,
-              dense: true,
-              leading: GestureDetector(
-                onLongPress: widget.onLongPress,
-                child: AccessoryIcon(
-                  icon: widget.accessory.icon,
-                  color: widget.accessory.color,
+                ),
+                trailing: widget.distance,
+                leading: GestureDetector(
+                  onLongPress: widget.onLongPress,
+                  child: AccessoryIcon(
+                    icon: widget.accessory.icon,
+                    color: widget.accessory.color,
+                  ),
                 ),
               ),
-            ));
+            ),
+          ),
+        );
       },
     );
   }

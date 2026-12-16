@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logger/logger.dart';
 import 'package:macless_haystack/accessory/accessory_model.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:macless_haystack/findMy/device_sync.dart';
 import 'package:macless_haystack/findMy/find_my_controller.dart';
 import 'package:macless_haystack/findMy/models.dart';
 import 'package:flutter_settings_screens/flutter_settings_screens.dart';
@@ -61,6 +62,13 @@ class AccessoryRegistry extends ChangeNotifier {
     loading = false;
 
     notifyListeners();
+  }
+
+  void _syncDevicesToEndpoint() {
+    if (!(Settings.getValue<bool>(syncDevicesKey, defaultValue: true) ?? true)) {
+      return;
+    }
+    DeviceSync.syncDevices(_accessories);
   }
 
   set setStorage(FlutterSecureStorage s) {
@@ -195,6 +203,7 @@ class AccessoryRegistry extends ChangeNotifier {
 
     _accessories.add(accessory);
     _storeAccessories();
+    _syncDevicesToEndpoint();
     notifyListeners();
   }
 
@@ -206,6 +215,7 @@ class AccessoryRegistry extends ChangeNotifier {
     });
 
     _storeAccessories();
+    _syncDevicesToEndpoint();
     notifyListeners();
   }
 
@@ -280,6 +290,7 @@ class AccessoryRegistry extends ChangeNotifier {
   void editAccessory(Accessory oldAccessory, Accessory newAccessory) {
     oldAccessory.update(newAccessory);
     _storeAccessories();
+    _syncDevicesToEndpoint();
     notifyListeners();
   }
 

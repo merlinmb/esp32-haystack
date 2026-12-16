@@ -25,35 +25,59 @@ class KeyManagement extends StatelessWidget {
           return const NoAccessoriesPlaceholder();
         }
 
+        final colors = Theme.of(context).colorScheme;
         return Scrollbar(
           child: ListView(
-            children: accessories.map((accessory) {
-              String lastSeen = accessory.datePublished != null &&
-                      accessory.datePublished != DateTime(1970)
-                  ? DateFormat('dd.MM.yyyy kk:mm')
-                      .format(accessory.datePublished!)
-                  : 'Never';
-              return Material(
-                  child: ListTile(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => AccessoryDetail(
-                              accessory: accessory,
-                            )),
-                  );
-                },
-                dense: true,
-                title: Text(accessory.name),
-                subtitle: Text('Last seen: $lastSeen'),
-                leading: AccessoryIcon(
-                  icon: accessory.icon,
-                  color: accessory.color,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                child: Text(
+                  '${accessories.length} device${accessories.length == 1 ? '' : 's'}',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                 ),
-                trailing: ItemExportMenu(accessory: accessory),
-              ));
-            }).toList(),
+              ),
+              ...accessories.map((accessory) {
+                String lastSeen = accessory.datePublished != null &&
+                        accessory.datePublished != DateTime(1970)
+                    ? DateFormat('dd.MM.yyyy · kk:mm')
+                        .format(accessory.datePublished!)
+                    : 'Never';
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (context) => AccessoryDetail(
+                                    accessory: accessory,
+                                  )),
+                        );
+                      },
+                      title: Text(
+                        accessory.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text('Last seen: $lastSeen'),
+                      leading: AccessoryIcon(
+                        icon: accessory.icon,
+                        color: accessory.color,
+                      ),
+                      trailing: ItemExportMenu(accessory: accessory),
+                    ),
+                  ),
+                );
+              }),
+            ],
           ),
         );
       },

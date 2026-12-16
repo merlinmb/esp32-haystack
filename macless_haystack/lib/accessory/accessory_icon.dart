@@ -9,7 +9,7 @@ class AccessoryIcon extends StatelessWidget {
   final double size;
 
   /// Displays the icon in a colored ring.
-  /// 
+  ///
   /// The default size can be adjusted by setting the [size] parameter.
   const AccessoryIcon({
     super.key,
@@ -20,19 +20,18 @@ class AccessoryIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: color.withValues(alpha: 0.16),
         shape: BoxShape.circle,
-        border: Border.all(width: size / 6, color: color),
+        border: Border.all(width: size / 10, color: color.withValues(alpha: 0.7)),
       ),
-      child: Padding(
-        padding: EdgeInsets.all(size / 12),
-        child: Icon(
-          icon,
-          size: size,
-          color: Theme.of(context).colorScheme.onSurface,
-        ),
+      padding: EdgeInsets.all(size / 8),
+      child: Icon(
+        icon,
+        size: size,
+        color: colors.onSurface,
       ),
     );
   }

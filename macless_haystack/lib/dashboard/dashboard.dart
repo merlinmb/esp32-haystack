@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_settings_screens/flutter_settings_screens.dart';
 import 'package:logger/logger.dart';
@@ -15,11 +14,10 @@ import 'package:macless_haystack/preferences/user_preferences_model.dart';
 import '../accessory/accessory_model.dart';
 
 class Dashboard extends StatefulWidget {
-  /// Displays the layout for the mobile view of the app.
+  /// Displays the layout for the app.
   ///
-  /// The layout is optimized for a vertically aligned small screens.
-  /// The functionality is structured in a bottom tab bar for easy access
-  /// on mobile devices.
+  /// Uses a bottom tab bar on narrow screens and a navigation rail on wide
+  /// screens such as the self-hosted web frontend.
   const Dashboard({super.key});
 
   @override
@@ -29,7 +27,7 @@ class Dashboard extends StatefulWidget {
 }
 
 class _DashboardState extends State<Dashboard> {
-  /// A list of the tabs displayed in the bottom tab bar.
+  /// A list of the tabs displayed in the navigation.
   late final List<Map<String, dynamic>> _tabs = [
     {
       'title': 'My Accessories',
@@ -37,7 +35,8 @@ class _DashboardState extends State<Dashboard> {
             loadLocationUpdates: loadLocationUpdates,
             saveOrderUpdatesCallback: saveAccessories,
           ),
-      'icon': Icons.place,
+      'icon': Icons.map_rounded,
+      'selectedIcon': Icons.map,
       'label': 'Map',
       'actionButton': (ctx) => RefreshAction(
             callback: () async {
@@ -48,7 +47,8 @@ class _DashboardState extends State<Dashboard> {
     {
       'title': 'My Accessories',
       'body': (ctx) => const KeyManagement(),
-      'icon': Icons.style,
+      'icon': Icons.style_outlined,
+      'selectedIcon': Icons.style,
       'label': 'Accessories',
       'actionButton': (ctx) => const NewKeyAction(),
     },
@@ -134,39 +134,121 @@ class _DashboardState extends State<Dashboard> {
     });
   }
 
+  Widget _brandTitle(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [colors.primary, colors.tertiary],
+            ),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(
+            Icons.location_on_rounded,
+            size: 20,
+            color: colors.onPrimary,
+          ),
+        ),
+        const SizedBox(width: 10),
+        const Flexible(
+          child: Text(
+            'Haystack',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-        appBar: AppBar(
-          title: const Text('My Accessories'),
-          actions: <Widget>[
-            IconButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const PreferencesPage()),
-                );
-              },
-              icon: const Icon(Icons.settings),
+    final isWide = MediaQuery.sizeOf(context).width >= 900;
+    final colors = Theme.of(context).colorScheme;
+    final tabs = _tabs
+        .map((tab) => NavigationDestination(
+              icon: Icon(tab['icon'] as IconData),
+              selectedIcon: Icon(tab['selectedIcon'] as IconData),
+              label: tab['label'] as String,
+            ))
+        .toList();
+
+    final appBar = AppBar(
+      title: _brandTitle(context),
+      actions: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: IconButton(
+            tooltip: 'Settings',
+            style: IconButton.styleFrom(
+              backgroundColor: colors.surfaceContainerHighest.withValues(alpha: 0.6),
+              foregroundColor: colors.onSurfaceVariant,
             ),
-          ],
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (context) => const PreferencesPage()),
+              );
+            },
+            icon: const Icon(Icons.settings_rounded),
+          ),
         ),
-        body: _tabs[_selectedIndex]['body'](context),
-        bottomNavigationBar: BottomNavigationBar(
-          items: _tabs
-              .map((tab) => BottomNavigationBarItem(
-                    icon: Icon(tab['icon']),
-                    label: tab['label'],
-                  ))
-              .toList(),
-          currentIndex: _selectedIndex,
-          unselectedItemColor: Theme.of(context).secondaryHeaderColor,
-          onTap: _onItemTapped,
+      ],
+    );
+
+    if (isWide) {
+      return Scaffold(
+        appBar: appBar,
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _onItemTapped,
+              labelType: NavigationRailLabelType.all,
+              groupAlignment: -0.9,
+              backgroundColor: colors.surface,
+              indicatorColor: colors.primaryContainer,
+              leading: const SizedBox(height: 8),
+              destinations: _tabs
+                  .map((tab) => NavigationRailDestination(
+                        icon: Icon(tab['icon'] as IconData),
+                        selectedIcon: Icon(tab['selectedIcon'] as IconData),
+                        label: Text(tab['label'] as String),
+                      ))
+                  .toList(),
+            ),
+            VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: colors.outlineVariant.withValues(alpha: 0.45),
+            ),
+            Expanded(child: _tabs[_selectedIndex]['body'](context)),
+          ],
         ),
         floatingActionButton:
             _tabs[_selectedIndex]['actionButton']?.call(context),
-        floatingActionButtonLocation: FloatingActionButtonLocation.endDocked);
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      );
+    }
+
+    return Scaffold(
+      appBar: appBar,
+      body: _tabs[_selectedIndex]['body'](context),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: _onItemTapped,
+        destinations: tabs,
+      ),
+      floatingActionButton: _tabs[_selectedIndex]['actionButton']?.call(context),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endDocked,
+    );
   }
 
   Future<void> saveAccessories(List<Accessory> accessories) async {

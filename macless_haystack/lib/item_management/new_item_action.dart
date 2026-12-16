@@ -18,7 +18,7 @@ class NewKeyAction extends StatelessWidget {
   });
 
   /// Display a bottom sheet with creation options.
-  void showCreationSheet(BuildContext context) {
+  static void showCreationSheet(BuildContext context) {
     showModalBottomSheet(
         context: context,
         builder: (BuildContext context) {
@@ -84,7 +84,7 @@ class NewKeyAction extends StatelessWidget {
       mini: mini,
       heroTag: null,
       onPressed: () {
-        showCreationSheet(context);
+        NewKeyAction.showCreationSheet(context);
       },
       tooltip: 'Create',
       child: const Icon(Icons.add),

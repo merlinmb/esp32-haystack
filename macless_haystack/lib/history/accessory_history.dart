@@ -89,7 +89,11 @@ class _AccessoryHistoryState extends State<AccessoryHistory> {
             Flexible(
               flex: 3,
               fit: FlexFit.tight,
-              child: FlutterMap(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(22),
+                  child: FlutterMap(
                 key: ValueKey(MediaQuery.of(context).orientation),
                 mapController: _mapController,
                 options: MapOptions(
@@ -211,24 +215,32 @@ class _AccessoryHistoryState extends State<AccessoryHistory> {
                       Icon(Icons.scatter_plot_rounded),
                     ],
                   )
-                ],
+                  ],
+                ),
+              ),
               ),
             ),
             Flexible(
               flex: 1,
               fit: FlexFit.tight,
-              child: DaysSelectionSlider(
-                numberOfDays: numberOfDays.toDouble(),
-                onChanged: (double newValue) {
-                  setState(() {
-                    showPopup = false;
-                    popupEntry = null;
-                    numberOfDays = newValue.toInt();
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      mapReady();
-                    });
-                  });
-                },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  child: DaysSelectionSlider(
+                    numberOfDays: numberOfDays.toDouble(),
+                    onChanged: (double newValue) {
+                      setState(() {
+                        showPopup = false;
+                        popupEntry = null;
+                        numberOfDays = newValue.toInt();
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          mapReady();
+                        });
+                      });
+                    },
+                  ),
+                ),
               ),
             ),
           ],

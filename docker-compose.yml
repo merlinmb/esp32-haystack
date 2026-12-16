@@ -1,0 +1,29 @@
+services:
+  endpoint:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.endpoint
+    image: macless-haystack-endpoint:local
+    container_name: macless-haystack
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    ports:
+      - "6176:6176"
+    volumes:
+      - mh_data:/app/endpoint/data
+
+  web:
+    build:
+      context: deploy/web
+    image: macless-haystack-web:local
+    container_name: macless-haystack-web
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    depends_on:
+      - endpoint
+
+volumes:
+  mh_data:
+    name: mh_data

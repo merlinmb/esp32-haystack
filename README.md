@@ -62,8 +62,8 @@ In this section, you will find a step-by-step guide on how to set up your own Ma
    its dependency first with `pip install cryptography`. Files are written to
    the `output/` directory; use `--prefix` to choose their prefix.
 
-3. Keep `output/PREFIX_devices.json` for importing into the Android or web
-   application. Copy `output/PREFIX_keyfile` next to the firmware and flash
+3. Keep `output/PREFIX_devices.json` for importing into the web application.
+   Copy `output/PREFIX_keyfile` next to the firmware and flash
    the device (see [ESP32 firmware instructions](firmware/ESP32/README.md) or
    [nRF5x firmware instructions](firmware/nrf5x/README.md)).
 
@@ -140,14 +140,15 @@ docker start -ai macless-haystack
 
 ## Frontend setup
 
-You can use the frontend provided by GitHub or the Android application. A web
-build is published as a release artifact for testing or custom deployments.
-Self-hosting is not a supported deployment path; if you serve the web build
-below a sub-path, configure Flutter's base path as described in the
+This fork is web-only: the Android application is not included. The Flutter
+web frontend and endpoint can be self-hosted with Docker Compose; see
+[deploy/README.md](deploy/README.md) for build, registration and external API
+instructions. If you serve the web build below a sub-path, configure Flutter's
+base path as described in the
 [FAQ](FAQ.md#how-can-i-host-my-own-web-frontend).
 
-- **Web:** Open the [GitHub Pages frontend](https://dchristl.github.io/macless-haystack/).
-- **Android:** Install the APK from the latest release and import `PREFIX_devices.json`.
+- **Web:** Open the self-hosted frontend (default `http://<host>:8081`) or the
+  [GitHub Pages frontend](https://dchristl.github.io/macless-haystack/).
 - **Remote endpoint:** Set the endpoint URL in the application settings. Use
   HTTPS and configure endpoint authentication when the endpoint is reachable
   from an untrusted network; see the [FAQ](FAQ.md).
@@ -185,17 +186,6 @@ authors and contributors):
   - NRF5x firmware build system and hardware support base
 
 ## Screenshots
-
-<details><summary>Android App</summary>
-
-### Android
-
-![Dashboard](images/history_mobile.png)
-![Dashboard](images/history_mobile_2.png)
-![Dashboard](images/accessories_mobile.png)
-![Dashboard](images/settings_mobile.png)
-
-</details>
 
 <details><summary>Website</summary>
 

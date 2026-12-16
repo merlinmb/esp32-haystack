@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import base64
+import hmac
 import json
 import logging
 import os
@@ -9,13 +10,26 @@ import subprocess
 import sys
 import time
 from collections import OrderedDict
-from datetime import datetime,  timezone
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import requests
 
 import mh_config
+from devices import (
+    AmbiguousDeviceError,
+    DeviceNotFoundError,
+    DeviceStoreError,
+    InvalidDeviceError,
+    device_key_pairs,
+    find_device,
+    load_devices,
+    public_device,
+    replace_devices,
+)
+from location_lookup import decrypt_latest_location
 from register import apple_cryptography, legacy_anisette, macos_findmy
 
 logger = logging.getLogger()
@@ -88,6 +102,9 @@ def get_status_response():
         "API:",
         "GET /  status information",
         "POST / Find My reports",
+        "GET /api/devices  list external API devices",
+        "PUT /api/devices  replace external API devices",
+        "GET /api/devices/{id-or-name}/location  latest decrypted location",
         "",
         "No credentials or authentication tokens are displayed.",
         "",
@@ -104,28 +121,86 @@ class ServerHandler(BaseHTTPRequestHandler):
 
     def addCORSHeaders(self):
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS')
-        self.send_header("Access-Control-Allow-Headers", "X-Requested-With")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Access-Control-Allow-Headers", "Authorization")
-        self.send_header("Access-Control-Allow-Private-Network","true")
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
+        self.send_header(
+            'Access-Control-Allow-Headers',
+            'Content-Type, Authorization, X-API-Key, X-Requested-With',
+        )
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
 
-    def authenticate(self):
+    def _endpoint_basic_configured(self):
         endpoint_user = mh_config.getEndpointUser()
         endpoint_pass = mh_config.getEndpointPass()
-        if (endpoint_user is None or endpoint_user == "") and (endpoint_pass is None or endpoint_pass == ""):
+        return not (
+            (endpoint_user is None or endpoint_user == "")
+            and (endpoint_pass is None or endpoint_pass == "")
+        )
+
+    def authenticate(self):
+        if not self._endpoint_basic_configured():
             return True
 
+        endpoint_user = mh_config.getEndpointUser()
+        endpoint_pass = mh_config.getEndpointPass()
         auth_header = self.headers.get('authorization')
         if auth_header:
-            auth_type, auth_encoded = auth_header.split(None, 1)
-            if auth_type.lower() == 'basic':
-                auth_decoded = base64.b64decode(auth_encoded).decode('utf-8')
-                username, password = auth_decoded.split(':', 1)
-                if username == endpoint_user and password == endpoint_pass:
-                    return True
+            try:
+                auth_type, auth_encoded = auth_header.split(None, 1)
+                if auth_type.lower() == 'basic':
+                    auth_decoded = base64.b64decode(auth_encoded).decode('utf-8')
+                    username, password = auth_decoded.split(':', 1)
+                    if username == endpoint_user and password == endpoint_pass:
+                        return True
+            except (ValueError, UnicodeDecodeError):
+                return False
 
         return False
+
+    def authenticateApi(self):
+        api_key = (mh_config.getExternalApiKey() or "").strip()
+        if api_key:
+            provided = (self.headers.get('x-api-key') or "").strip()
+            auth_header = self.headers.get('authorization') or ""
+            if not provided and auth_header.lower().startswith("bearer "):
+                provided = auth_header[7:].strip()
+            if provided and hmac.compare_digest(
+                provided.encode("utf-8"), api_key.encode("utf-8")
+            ):
+                return True
+
+        if self._endpoint_basic_configured():
+            return self.authenticate()
+
+        return not api_key
+
+    def _send_json(self, status_code, payload, extra_headers=None, cors=True):
+        body = json.dumps(payload).encode('utf-8')
+        self.send_response(status_code)
+        if cors:
+            self.addCORSHeaders()
+        self.send_header('Content-type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_api_auth_error(self):
+        self._send_json(
+            401,
+            {"error": "unauthorized", "message": "Invalid or missing API credentials"},
+            extra_headers={'WWW-Authenticate': 'Basic realm="Auth Realm"'},
+        )
+
+    def _read_json_body(self):
+        content_length = int(self.headers.get('content-length') or 0)
+        if content_length <= 0:
+            raise ValueError("Request body is empty")
+        raw_body = self.rfile.read(content_length)
+        try:
+            return json.loads(raw_body)
+        except ValueError as error:
+            raise ValueError("Request body is not valid JSON") from error
 
     def do_OPTIONS(self):
         self.send_response(200, "ok")
@@ -133,13 +208,20 @@ class ServerHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path == "/health":
+        parsed = urlsplit(self.path)
+        path = parsed.path
+
+        if path == "/health":
             response = b"ok\n"
             self.send_response(200)
             self.send_header('Content-type', 'text/plain; charset=utf-8')
             self.send_header('Content-Length', str(len(response)))
             self.end_headers()
             self.wfile.write(response)
+            return
+
+        if path == "/api" or path.startswith("/api/"):
+            self.handle_api_get(parsed)
             return
 
         if not self.authenticate():
@@ -156,62 +238,130 @@ class ServerHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(response.encode('utf-8'))
 
+    def handle_api_get(self, parsed):
+        if not self.authenticateApi():
+            self._send_api_auth_error()
+            return
+
+        path = parsed.path.rstrip("/")
+        if path == "/api/devices":
+            try:
+                devices = [public_device(device) for device in load_devices()]
+            except DeviceStoreError as error:
+                self._send_json(500, {"error": "device_store_error", "message": str(error)})
+                return
+            self._send_json(200, {"devices": devices})
+            return
+
+        prefix = "/api/devices/"
+        suffix = "/location"
+        if path.startswith(prefix) and path.endswith(suffix):
+            encoded_identifier = path[len(prefix):-len(suffix)]
+            identifier = unquote(encoded_identifier).strip("/")
+            if not identifier or "/" in identifier:
+                self._send_json(404, {"error": "not_found", "message": "Unknown API endpoint"})
+                return
+            query = parse_qs(parsed.query)
+            raw_days = query.get("days", ["7"])[0]
+            try:
+                days = int(raw_days)
+            except ValueError:
+                days = 0
+            if days < 1 or days > 7:
+                self._send_json(
+                    400,
+                    {"error": "invalid_days", "message": "days must be an integer between 1 and 7"},
+                )
+                return
+            self.handle_api_location(identifier, days)
+            return
+
+        self._send_json(404, {"error": "not_found", "message": "Unknown API endpoint"})
+
+    def handle_api_location(self, identifier, days):
+        try:
+            device = find_device(identifier)
+        except AmbiguousDeviceError as error:
+            self._send_json(409, {"error": "ambiguous_device", "message": str(error)})
+            return
+        except DeviceNotFoundError as error:
+            self._send_json(404, {"error": "device_not_found", "message": str(error)})
+            return
+        except DeviceStoreError as error:
+            self._send_json(500, {"error": "device_store_error", "message": str(error)})
+            return
+
+        hashed_ids = [key.hashed_adv_key_b64 for key in device_key_pairs(device)]
+        try:
+            result = fetch_reports(hashed_ids, days)
+        except requests.exceptions.Timeout:
+            logger.error("Timeout while contacting Apple's Find My service")
+            self._send_json(504, {"error": "upstream_timeout", "message": "Apple Find My request timed out"})
+            return
+        except Exception as error:
+            logger.error("Unable to fetch reports for device %s: %s", device["id"], error, exc_info=True)
+            self._send_json(502, {"error": "upstream_error", "message": "Unable to fetch location reports"})
+            return
+
+        location = decrypt_latest_location(device, result.get("results", []))
+        if location is None:
+            self._send_json(
+                404,
+                {
+                    "error": "no_location_reports",
+                    "message": "No location reports were found for this device in the selected time range",
+                },
+            )
+            return
+        self._send_json(200, location)
+
+    def do_PUT(self):
+        path = urlsplit(self.path).path.rstrip("/")
+        if path != "/api/devices":
+            self._send_json(404, {"error": "not_found", "message": "Unknown API endpoint"})
+            return
+        if not self.authenticateApi():
+            self._send_api_auth_error()
+            return
+        try:
+            payload = self._read_json_body()
+            devices = replace_devices(payload)
+        except (ValueError, InvalidDeviceError) as error:
+            self._send_json(400, {"error": "invalid_request", "message": str(error)})
+            return
+        except DeviceStoreError as error:
+            self._send_json(500, {"error": "device_store_error", "message": str(error)})
+            return
+        self._send_json(
+            200,
+            {"count": len(devices), "devices": [public_device(device) for device in devices]},
+        )
+
     def do_POST(self):
+        path = urlsplit(self.path).path
+        if path == "/api" or path.startswith("/api/"):
+            if not self.authenticateApi():
+                self._send_api_auth_error()
+                return
+            self._send_json(404, {"error": "not_found", "message": "Unknown API endpoint"})
+            return
         if not self.authenticate():
             self.send_response(401)
             self.addCORSHeaders()
             self.send_header('WWW-Authenticate', 'Basic realm="Auth Realm"')
             self.end_headers()
             return
-        if hasattr(self.headers, 'getheader'):
-            content_len = int(self.headers.getheader('content-length', 0))
-        else:
-            content_len = int(self.headers.get('content-length'))
-
-        post_body = self.rfile.read(content_len)
-
-        logger.debug('Getting with post: ' + str(post_body))
-        body = json.loads(post_body)
-        if "days" in body:
-            days = body['days']
-        else:
-            days = 7
-        logger.debug('Querying for ' + str(days) + ' days')
-        unixEpoch = int(datetime.now().strftime('%s'))
-        startdate = unixEpoch - (60 * 60 * 24 * days)
-
-        datetime.fromtimestamp(startdate)
-
-        # Date is always 1, because it has no effect
-        data = {"search": [
-            {"startDate": 1, "ids": list(body['ids'])}]}
-
         try:
-            with requests.post(
-                "https://gateway.icloud.com/acsnservice/fetch",
-                auth=getAuth(regenerate=False),
-                headers=generate_headers(),
-                json=data,
-                timeout=(10, 60),
-            ) as r:
-                r.raise_for_status()
+            body = self._read_json_body()
+            ids = list(body['ids'])
+            days = body.get('days', 7)
+        except (ValueError, KeyError, TypeError) as error:
+            self._send_json(400, {"error": "invalid_request", "message": str(error)})
+            return
 
-            logger.debug('Return from fetch service:')
-            logger.debug(r.content.decode())
-            result = json.loads(r.content.decode())
-            results = result['results']
-
-            newResults = OrderedDict()
-
-            for idx, entry in enumerate(results):
-                data = base64.b64decode(entry['payload'])
-                timestamp = int.from_bytes(data[0:4], 'big') + 978307200
-                if (timestamp > startdate):
-                    newResults[timestamp] = entry
-
-            sorted_map = OrderedDict(sorted(newResults.items(), reverse=True))
-
-            result["results"] = list(sorted_map.values())
+        logger.debug('Getting with post: ids=%s days=%s', len(ids), days)
+        try:
+            result = fetch_reports(ids, days)
             self.send_response(200)
             # send response headers
             self.addCORSHeaders()
@@ -254,6 +404,42 @@ def generate_headers():
     ):
         return macos_findmy.generate_headers()
     return legacy_anisette.generate_headers()
+
+
+def fetch_reports(ids, days):
+    logger.debug('Querying for ' + str(days) + ' days')
+    unixEpoch = int(datetime.now().strftime('%s'))
+    startdate = unixEpoch - (60 * 60 * 24 * days)
+
+    # Date is always 1, because it has no effect
+    data = {"search": [
+        {"startDate": 1, "ids": list(ids)}]}
+
+    with requests.post(
+        "https://gateway.icloud.com/acsnservice/fetch",
+        auth=getAuth(regenerate=False),
+        headers=generate_headers(),
+        json=data,
+        timeout=(10, 60),
+    ) as r:
+        r.raise_for_status()
+
+    logger.debug('Return from fetch service:')
+    logger.debug(r.content.decode())
+    result = json.loads(r.content.decode())
+    results = result['results']
+
+    newResults = OrderedDict()
+
+    for idx, entry in enumerate(results):
+        payload = base64.b64decode(entry['payload'])
+        timestamp = int.from_bytes(payload[0:4], 'big') + 978307200
+        if (timestamp > startdate):
+            newResults[timestamp] = entry
+
+    sorted_map = OrderedDict(sorted(newResults.items(), reverse=True))
+    result["results"] = list(sorted_map.values())
+    return result
 
 
 

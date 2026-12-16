@@ -8,7 +8,23 @@ const fetchLocationOnStartupKey = 'FETCH_LOCATION_ON_STARTUP';
 const endpointUrl = 'HAYSTACK_URL';
 const String endpointUser = 'HAYSTACK_USER';
 const String endpointPass = 'HAYSTACK_PASS';
+const String endpointApiKey = 'HAYSTACK_API_KEY';
+const String syncDevicesKey = 'SYNC_DEVICES_TO_ENDPOINT';
 const String numberOfDaysToFetch = 'NUMBER_OF_DAYS';
+
+const String _configuredEndpointUrl = String.fromEnvironment('ENDPOINT_URL');
+
+/// Default endpoint URL. Self-hosted web builds talk to the endpoint through
+/// the same origin under `/endpoint`; override with the ENDPOINT_URL define.
+String defaultEndpointUrl() {
+  if (_configuredEndpointUrl.isNotEmpty) {
+    return _configuredEndpointUrl;
+  }
+  if (kIsWeb && (Uri.base.scheme == 'http' || Uri.base.scheme == 'https')) {
+    return '${Uri.base.origin}/endpoint';
+  }
+  return 'http://localhost:6176';
+}
 
 class UserPreferences extends ChangeNotifier {
   /// If these settings are initialized.

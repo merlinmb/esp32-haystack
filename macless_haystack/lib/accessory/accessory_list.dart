@@ -95,7 +95,25 @@ class _AccessoryListState extends State<AccessoryList> {
                   const Distance distance = Distance();
                   final double km = distance.as(LengthUnit.Kilometer,
                       locationModel.here!, accessory.lastLocation!);
-                  trailing = Text('$km km');
+                  trailing = Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primaryContainer
+                          .withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '${km.toStringAsFixed(km < 10 ? 1 : 0)} km',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                  );
                 }
                 // Get human readable location
                 return Slidable(

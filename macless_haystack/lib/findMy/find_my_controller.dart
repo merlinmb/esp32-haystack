@@ -38,7 +38,7 @@ class FindMyController {
     Map map = <String, Object>{};
     map['keyPair'] = keyPairs;
     if (url?.isEmpty ?? true) {
-      url = 'http://localhost:6176';
+      url = defaultEndpointUrl();
     }
 
     map['url'] = url;
