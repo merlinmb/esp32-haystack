@@ -7,7 +7,9 @@ endpoint from Docker. The Android application is not part of this fork.
 ## Containers
 
 - `endpoint` (`macless-haystack`): Python endpoint on port `6176`. Device keys
-  and configuration live in the named Docker volume `mh_data`.
+  and configuration live in the host folder `/home/pi/portainer_data/haystack`, mounted at
+  `/app/endpoint/data`. Change the path in `docker-compose.yml` to use another
+  folder.
 - `web` (`macless-haystack-web`): nginx on port `8081`. Serves the Flutter web
   build and proxies `/endpoint` to the endpoint container, so the frontend can
   use the same origin by default.
@@ -41,8 +43,9 @@ Apple ID registration (Apple ID, password and 2FA). See
 [FAQ.md](../FAQ.md#how-do-i-install-coreadi) for extracting `CoreADI.x86_64`
 from iTunes 12.8.3.
 
-Create the `mh_data` volume, copy `CoreADI.x86_64` into it and configure the
-external API key before the first start. The `CoreADI` file from iTunes is a
+Create the data folder, copy `CoreADI.x86_64` and the default `config.ini`
+into it and configure the external API key before the first start. Unlike a
+named Docker volume, a host folder is not pre-filled from the image. The `CoreADI` file from iTunes is a
 universal Mach-O; extract the thin `x86_64` slice first (the emulator rejects
 the fat binary with `fat Mach-O: use the thin slice`):
 
@@ -51,23 +54,19 @@ python3 deploy/extract_macho_x86_64.py \
   /path/to/extracted/CoreADI /tmp/CoreADI.x86_64
 ```
 
-A helper container can be used to copy it into the volume without sudo:
+Copy it and the default `config.ini` from this repository into the data
+folder, then set an external API key:
 
 ```bash
-docker volume create mh_data
-docker run --rm -v mh_data:/data \
-  -v /tmp/CoreADI.x86_64:/tmp/CoreADI.x86_64:ro \
-  alpine sh -c 'cp /tmp/CoreADI.x86_64 /data/CoreADI.x86_64 && chmod 600 /data/CoreADI.x86_64'
+mkdir -p /home/pi/portainer_data/haystack
+cp /tmp/CoreADI.x86_64 /home/pi/portainer_data/haystack/CoreADI.x86_64
+chmod 600 /home/pi/portainer_data/haystack/CoreADI.x86_64
+cp endpoint/data/config.ini /home/pi/portainer_data/haystack/config.ini
+sed -i "s/^external_api_key=.*/external_api_key=YOUR_SECRET_KEY/" /home/pi/portainer_data/haystack/config.ini
 ```
 
-The endpoint image contains the default `config.ini`. To seed the volume and set
-an external API key:
-
-```bash
-docker run --rm -v mh_data:/data --entrypoint sh macless-haystack-endpoint:local \
-  -c 'test -f /data/config.ini || cp /app/endpoint/data/config.ini /data/config.ini; \
-      sed -i "s/^external_api_key=.*/external_api_key=YOUR_SECRET_KEY/" /data/config.ini'
-```
+The endpoint runs as root, so files it creates in the folder (such as
+`auth_adi.json` and `devices.json`) are owned by root; use `sudo` to edit them.
 
 Run the interactive first registration in a one-off container:
 
@@ -78,7 +77,7 @@ docker compose run --rm endpoint
 Prompts appear in this order: second-factor method (press Enter for the
 default `trusteddevice`; `sms` is optional), Apple ID, password (hidden), and
 then the 2FA code. Approve the Apple prompt on one of your trusted devices and
-enter the code promptly. On success `auth_adi.json` is written to `mh_data` and
+enter the code promptly. On success `auth_adi.json` is written to `/home/pi/portainer_data/haystack` and
 the endpoint starts serving. Press `Ctrl+C`, then start the stack normally:
 
 ```bash
@@ -103,7 +102,7 @@ curl http://localhost:8081/endpoint/health
 ## External latest-location API
 
 The endpoint keeps a server-side device registry in
-`/app/endpoint/data/devices.json` (inside `mh_data`). The web frontend syncs its
+`/app/endpoint/data/devices.json` (`/home/pi/portainer_data/haystack/devices.json` on the host). The web frontend syncs its
 devices there automatically when **Settings -> External API -> Sync devices for
 external API** is enabled, or when **Sync devices now** is pressed. The private
 keys are uploaded from the browser to the endpoint; the endpoint never returns

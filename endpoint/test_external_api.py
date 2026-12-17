@@ -195,6 +195,26 @@ class ExternalApiTests(unittest.TestCase):
         self.assertEqual("Bag", payload["devices"][0]["name"])
         self.assertNotIn("privateKey", payload["devices"][0])
 
+    def test_export_returns_private_keys_only_with_auth(self):
+        status, _ = self.request("GET", "/api/devices/export")
+        self.assertEqual(401, status)
+
+        status, payload = self.request("GET", "/api/devices/export", api_key="test-secret")
+        self.assertEqual(200, status)
+        self.assertEqual("Bag", payload["devices"][0]["name"])
+        self.assertEqual(
+            base64.b64encode(self.private_bytes).decode(),
+            payload["devices"][0]["privateKey"],
+        )
+
+        mh_config.config.set("Settings", "external_api_key", "")
+        try:
+            status, payload = self.request("GET", "/api/devices/export")
+            self.assertEqual(403, status)
+            self.assertEqual("auth_not_configured", payload["error"])
+        finally:
+            mh_config.config.set("Settings", "external_api_key", "test-secret")
+
     def test_latest_location_endpoint_uses_fetched_reports(self):
         with mock.patch.object(
             self.mh_endpoint, "fetch_reports", return_value={"results": [self.report]}

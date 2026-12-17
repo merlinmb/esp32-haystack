@@ -253,6 +253,10 @@ class ServerHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"devices": devices})
             return
 
+        if path == "/api/devices/export":
+            self.handle_api_export()
+            return
+
         prefix = "/api/devices/"
         suffix = "/location"
         if path.startswith(prefix) and path.endswith(suffix):
@@ -277,6 +281,27 @@ class ServerHandler(BaseHTTPRequestHandler):
             return
 
         self._send_json(404, {"error": "not_found", "message": "Unknown API endpoint"})
+
+    def handle_api_export(self):
+        """Return the full registry, private keys included, so another
+        browser can load the same devices. Refused when the endpoint has no
+        credentials configured, as the keys would otherwise be public."""
+        api_key = (mh_config.getExternalApiKey() or "").strip()
+        if not api_key and not self._endpoint_basic_configured():
+            self._send_json(
+                403,
+                {
+                    "error": "auth_not_configured",
+                    "message": "Set external_api_key or endpoint_user/endpoint_pass to export devices",
+                },
+            )
+            return
+        try:
+            devices = load_devices()
+        except DeviceStoreError as error:
+            self._send_json(500, {"error": "device_store_error", "message": str(error)})
+            return
+        self._send_json(200, {"devices": devices}, extra_headers={"Cache-Control": "no-store"})
 
     def handle_api_location(self, identifier, days):
         try:

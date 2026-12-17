@@ -35,31 +35,9 @@ class DeviceSync {
         });
       }
 
-      final configuredUrl = Settings.getValue<String>(endpointUrl);
-      final baseUrl = (configuredUrl == null || configuredUrl.trim().isEmpty
-              ? defaultEndpointUrl()
-              : configuredUrl)
-          .trim()
-          .replaceAll(RegExp(r'/+$'), '');
-      final user =
-          Settings.getValue<String>(endpointUser, defaultValue: '') ?? '';
-      final pass =
-          Settings.getValue<String>(endpointPass, defaultValue: '') ?? '';
-      final apiKey =
-          Settings.getValue<String>(endpointApiKey, defaultValue: '') ?? '';
-
-      final headers = <String, String>{'Content-Type': 'application/json'};
-      if (user.trim().isNotEmpty || pass.trim().isNotEmpty) {
-        headers['Authorization'] =
-            'Basic ${base64.encode(utf8.encode("$user:$pass"))}';
-      }
-      if (apiKey.trim().isNotEmpty) {
-        headers['X-API-Key'] = apiKey.trim();
-      }
-
       final response = await http.put(
-        Uri.parse('$baseUrl/api/devices'),
-        headers: headers,
+        Uri.parse('${_baseUrl()}/api/devices'),
+        headers: _headers(),
         body: jsonEncode(payload),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -72,5 +50,55 @@ class DeviceSync {
       logger.w('Device sync failed', error: error, stackTrace: stackTrace);
       return false;
     }
+  }
+
+  /// Fetches the endpoint's device registry, private keys included, so this
+  /// browser can show devices registered from another one. Returns null when
+  /// the endpoint is unreachable or rejects the configured credentials.
+  static Future<List<Map<String, dynamic>>?> fetchDevices() async {
+    try {
+      final response = await http.get(
+        Uri.parse('${_baseUrl()}/api/devices/export'),
+        headers: _headers(),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        logger.w(
+            'Device fetch failed with status ${response.statusCode}: ${response.body}');
+        return null;
+      }
+      final devices = jsonDecode(response.body)['devices'] as List<dynamic>;
+      return devices.cast<Map<String, dynamic>>();
+    } catch (error, stackTrace) {
+      logger.w('Device fetch failed', error: error, stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  static String _baseUrl() {
+    final configuredUrl = Settings.getValue<String>(endpointUrl);
+    return (configuredUrl == null || configuredUrl.trim().isEmpty
+            ? defaultEndpointUrl()
+            : configuredUrl)
+        .trim()
+        .replaceAll(RegExp(r'/+$'), '');
+  }
+
+  static Map<String, String> _headers() {
+    final user =
+        Settings.getValue<String>(endpointUser, defaultValue: '') ?? '';
+    final pass =
+        Settings.getValue<String>(endpointPass, defaultValue: '') ?? '';
+    final apiKey =
+        Settings.getValue<String>(endpointApiKey, defaultValue: '') ?? '';
+
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (user.trim().isNotEmpty || pass.trim().isNotEmpty) {
+      headers['Authorization'] =
+          'Basic ${base64.encode(utf8.encode("$user:$pass"))}';
+    }
+    if (apiKey.trim().isNotEmpty) {
+      headers['X-API-Key'] = apiKey.trim();
+    }
+    return headers;
   }
 }

@@ -89,34 +89,36 @@ class _ItemFileImportState extends State<ItemFileImport> {
     }
 
     var registry = Provider.of<AccessoryRegistry>(context, listen: false);
+    // Captured now: this page is closed before the imports finish.
+    var messenger = ScaffoldMessenger.of(context);
+    var imported = 0;
+    var failed = 0;
 
     for (var i = 0; i < accessories!.length; i++) {
       var accessoryDTO = accessories![i];
       var shouldImport = selected?[i] ?? false;
 
       if (shouldImport) {
-        _importAccessory(registry, accessoryDTO);
+        try {
+          await _importAccessory(registry, accessoryDTO);
+          imported++;
+        } catch (error) {
+          failed++;
+        }
       }
     }
 
-    var nrOfImports = selected?.fold<int>(
-            0,
-            (previousValue, element) =>
-                element ? previousValue + 1 : previousValue) ??
-        0;
-    if (nrOfImports > 0) {
-      var snackbar = SnackBar(
-        content: Text(
-            'Successfully imported ${nrOfImports.toString()} accessories.'),
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(snackbar);
-      }
+    if (imported + failed > 0) {
+      var message = failed == 0
+          ? 'Successfully imported $imported accessories.'
+          : 'Imported $imported accessories; $failed failed. '
+              'Storing keys requires opening this app over HTTPS.';
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
   /// Import a specific [accessory] by converting the DTO to the internal representation.
-  void _importAccessory(
+  Future<void> _importAccessory(
       AccessoryRegistry registry, AccessoryDTO accessoryDTO) async {
     Color color = Colors.grey;
     if (accessoryDTO.colorComponents.length == 4) {

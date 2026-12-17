@@ -58,10 +58,58 @@ class AccessoryRegistry extends ChangeNotifier {
       _accessories = [];
     }
     await loadHistory();
+    await importDevicesFromEndpoint();
 
     loading = false;
 
     notifyListeners();
+  }
+
+  /// Adds devices from the endpoint's registry that this browser does not
+  /// have yet, so every browser shows the same accessories. Local devices are
+  /// kept as they are. Returns the number of devices added.
+  Future<int> importDevicesFromEndpoint() async {
+    final devices = await DeviceSync.fetchDevices();
+    if (devices == null) {
+      return 0;
+    }
+    var added = 0;
+    for (final device in devices) {
+      try {
+        final keyPair =
+            await FindMyController.importKeyPair(device['privateKey'] as String);
+        final additionalKeys = <String>[];
+        for (final key in (device['additionalKeys'] as List? ?? const [])) {
+          final additionalKeyPair =
+              await FindMyController.importKeyPair(key as String);
+          additionalKeys.add(additionalKeyPair.hashedPublicKey);
+        }
+        if (_accessories
+            .any((a) => a.hashedPublicKey == keyPair.hashedPublicKey)) {
+          continue;
+        }
+        _accessories.add(Accessory(
+            datePublished: DateTime(1970),
+            hashedPublicKey: keyPair.hashedPublicKey,
+            id: device['id'].toString(),
+            name: device['name'] as String,
+            isActive: device['isActive'] as bool? ?? true,
+            hashesWithTS: {},
+            locationHistory: [],
+            lastBatteryStatus: null,
+            additionalKeys: additionalKeys));
+        added++;
+      } catch (error) {
+        logger.w('Skipped device ${device['name']} from the endpoint',
+            error: error);
+      }
+    }
+    if (added > 0) {
+      logger.i('Added $added device(s) from the endpoint registry');
+      await _storeAccessories();
+      notifyListeners();
+    }
+    return added;
   }
 
   void _syncDevicesToEndpoint() {

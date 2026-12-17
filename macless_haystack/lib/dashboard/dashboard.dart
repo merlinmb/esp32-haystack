@@ -85,6 +85,8 @@ class _DashboardState extends State<Dashboard> {
     var inactive = 0;
     Iterable<Accessory> accessories;
     if (accessory == null) {
+      // Pick up devices registered from other browsers.
+      await accessoryRegistry.importDevicesFromEndpoint();
       accessories = accessoryRegistry.accessories;
       inactive = accessories.where((a) => !a.isActive).length;
     } else {

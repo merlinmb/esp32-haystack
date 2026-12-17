@@ -11,7 +11,7 @@ services:
     ports:
       - "6176:6176"
     volumes:
-      - mh_data:/app/endpoint/data
+      - /home/pi/portainer_data/haystack:/app/endpoint/data
 
   web:
     build:
@@ -23,7 +23,3 @@ services:
       - "8081:80"
     depends_on:
       - endpoint
-
-volumes:
-  mh_data:
-    name: mh_data
